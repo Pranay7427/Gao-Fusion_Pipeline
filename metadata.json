@@ -1,0 +1,6 @@
+{
+  "name": "DOCKSENSE — 3D Telemetry Fusion",
+  "description": "Real-time 3D Hybrid BLE + UHF RFID dock-door telemetry fusion dashboard with interactive portal simulation, event monitoring, device registry, and evaluation analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
