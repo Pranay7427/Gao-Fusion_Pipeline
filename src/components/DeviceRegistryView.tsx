@@ -24,6 +24,7 @@ export const DeviceRegistryView: React.FC<DeviceRegistryViewProps> = ({
   initialTab = 'totes',
 }) => {
   const {
+    user,
     totes,
     subsystems,
     controls,
@@ -46,9 +47,11 @@ export const DeviceRegistryView: React.FC<DeviceRegistryViewProps> = ({
   const [newHasTemp, setNewHasTemp] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const isAdmin = user?.role === 'admin';
+
   useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
+    setTab(isAdmin ? initialTab : 'totes');
+  }, [initialTab, isAdmin]);
 
   const filteredTotes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -123,17 +126,19 @@ export const DeviceRegistryView: React.FC<DeviceRegistryViewProps> = ({
         >
           Tote Registry
         </button>
-        <button
-          type="button"
-          onClick={() => setTab('config')}
-          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-            tab === 'config'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          System Configuration
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setTab('config')}
+            className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              tab === 'config'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Settings
+          </button>
+        )}
       </div>
 
       {tab === 'totes' ? (
@@ -357,6 +362,14 @@ export const DeviceRegistryView: React.FC<DeviceRegistryViewProps> = ({
               Portal Parameters
             </h2>
             <div className="grid grid-cols-2 gap-y-2.5 text-xs border-b border-slate-100 pb-4">
+              <span className="text-slate-500">RF Antennas</span>
+              <span className="font-mono text-slate-900 text-right">
+                2 AO Allocators (P1–P2)
+              </span>
+              <span className="text-slate-500">Database</span>
+              <span className="font-mono text-slate-900 text-right">
+                SQLite (data/wms.db)
+              </span>
               <span className="text-slate-500">Portal Arch</span>
               <span className="font-mono text-slate-900 text-right">
                 2.0 m × 2.4 m

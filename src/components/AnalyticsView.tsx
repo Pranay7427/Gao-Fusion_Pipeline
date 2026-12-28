@@ -45,8 +45,6 @@ export const AnalyticsView: React.FC = () => {
     const base: Record<AntennaId, { accepted: number; rejected: number }> = {
       P1: { accepted: 0, rejected: 0 },
       P2: { accepted: 0, rejected: 0 },
-      P3: { accepted: 0, rejected: 0 },
-      P4: { accepted: 0, rejected: 0 },
     };
     if (selectedSessionId === 'live') {
       events.forEach((e) => {
@@ -54,17 +52,13 @@ export const AnalyticsView: React.FC = () => {
         else base[e.antenna].rejected += 1;
       });
     } else if (selectedSessionId === 'dec-8-2026') {
-      base.P1 = { accepted: 34, rejected: 2 };
-      base.P2 = { accepted: 31, rejected: 9 };
-      base.P3 = { accepted: 28, rejected: 1 };
-      base.P4 = { accepted: 25, rejected: 11 };
+      base.P1 = { accepted: 62, rejected: 3 };
+      base.P2 = { accepted: 56, rejected: 20 };
     } else {
-      base.P1 = { accepted: 26, rejected: 4 };
-      base.P2 = { accepted: 24, rejected: 11 };
-      base.P3 = { accepted: 22, rejected: 3 };
-      base.P4 = { accepted: 20, rejected: 14 };
+      base.P1 = { accepted: 48, rejected: 7 };
+      base.P2 = { accepted: 44, rejected: 25 };
     }
-    return (['P1', 'P2', 'P3', 'P4'] as AntennaId[]).map((ant) => ({
+    return (['P1', 'P2'] as AntennaId[]).map((ant) => ({
       antenna: ant,
       accepted: base[ant].accepted,
       rejected: base[ant].rejected,
@@ -134,7 +128,7 @@ export const AnalyticsView: React.FC = () => {
 
   const handleExportJson = () => {
     const payload = {
-      pipeline: 'Gao Hybrid BLE and UHF RFID Fusion Pipeline',
+      pipeline: 'WMS — Hybrid BLE & UHF RFID (2 AO Allocators)',
       exportedAt: new Date().toISOString(),
       session: session.label,
       phaseDopplerEnabled: controls.phaseDopplerEnabled,
@@ -436,7 +430,9 @@ export const AnalyticsView: React.FC = () => {
             <h2 className="text-sm font-semibold text-slate-900">
               Antenna Read Balance
             </h2>
-            <span className="text-xs font-mono text-slate-500">P1 – P4</span>
+            <span className="text-xs font-mono text-slate-500">
+              P1 – P2 (2 AO Allocators)
+            </span>
           </div>
           <AntennaDistributionChart data={antennaStats} />
         </div>

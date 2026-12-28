@@ -432,7 +432,7 @@ export function buildPortalScene(
     portalLedBarMat
   );
 
-  // 3. Four Circularly Polarized UHF Panel Antennas (P1–P4) + Coax Cable Runs
+  // 3. Two Circularly Polarized UHF Panel Antennas / AO Allocators (P1–P2) + Coax Cable Runs
   const antennas = {} as Record<AntennaId, AntennaRig>;
   const radomeMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
@@ -450,7 +450,7 @@ export function buildPortalScene(
     metalness: 0.12,
   });
 
-  const antennaIds: AntennaId[] = ['P1', 'P2', 'P3', 'P4'];
+  const antennaIds: AntennaId[] = ['P1', 'P2'];
   antennaIds.forEach((id) => {
     const [ax, ay, az] = ANTENNA_COORDS[id];
     const isLeft = ax < 0;
@@ -511,7 +511,7 @@ export function buildPortalScene(
     scene.add(antGroup);
     clickableObjects.push(panel, labelMesh);
 
-    // Orange coaxial cable routed to 4-port reader at (-1.68, 1.38, 0.05)
+    // Orange coaxial cable routed to 2-port reader at (-1.68, 1.38, 0.05)
     const curvePoints = isLeft
       ? [
           new THREE.Vector3(ax - 0.08, ay, az),
@@ -555,7 +555,7 @@ export function buildPortalScene(
   });
   disposables.push(radomeMat, backplateMat, coaxMat);
 
-  // 4. 4-Port Fixed UHF RFID Reader on Left Stand
+  // 4. 2-Port Fixed UHF RFID / AOA Reader on Left Stand
   const readerGroup = new THREE.Group();
   readerGroup.position.set(-1.72, 0, 0.04);
   const standPostGeo = new THREE.CylinderGeometry(0.035, 0.04, 1.45, 14);
@@ -580,7 +580,7 @@ export function buildPortalScene(
   readerBox.castShadow = !isSoftwareGl;
   readerGroup.add(readerBox);
 
-  const readerFaceTex = createLabelTexture('UHF 4P', '#0F172A', '#38BDF8', 256, 96, 48);
+  const readerFaceTex = createLabelTexture('UHF 2P', '#0F172A', '#38BDF8', 256, 96, 48);
   const readerFaceGeo = new THREE.PlaneGeometry(0.22, 0.08);
   const readerFaceMat = new THREE.MeshBasicMaterial({ map: readerFaceTex });
   const readerFace = new THREE.Mesh(readerFaceGeo, readerFaceMat);

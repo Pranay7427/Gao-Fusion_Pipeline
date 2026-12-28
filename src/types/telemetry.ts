@@ -1,11 +1,24 @@
 export type NavView =
-  | 'live'
+  | 'dashboard'
   | 'events'
+  | 'inventory'
   | 'registry'
   | 'analytics'
-  | 'configuration';
+  | 'alerts'
+  | 'settings';
 
-export type AntennaId = 'P1' | 'P2' | 'P3' | 'P4';
+export type DashboardTab = 'overview' | 'analytics' | 'data' | 'results';
+
+export type UserRole = 'admin' | 'operator';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: UserRole;
+  displayName: string;
+}
+
+export type AntennaId = 'P1' | 'P2';
 export type ToteLocation = 'Moving Cart' | 'Steel Rack';
 export type BleMotionState = 'Moving' | 'Stationary' | 'Unknown';
 export type IrGateState = 'Triggered' | 'Idle';
@@ -42,6 +55,7 @@ export interface TelemetryEvent {
   epc: string;
   bleId: string;
   antenna: AntennaId;
+  aoaAngleDeg: number;
   rssiDbm: number;
   readCount: number;
   bleMotion: BleMotionState;
@@ -131,4 +145,51 @@ export interface SessionSummaryMetrics {
     normal: number;
     withDropout: number;
   }>;
+}
+
+export type InventoryStatus =
+  | 'In Stock'
+  | 'Low Stock'
+  | 'Out of Stock'
+  | 'In Transit';
+
+export interface InventoryItem {
+  id: number;
+  sku: string;
+  name: string;
+  category: string;
+  toteId: string;
+  epc: string;
+  quantity: number;
+  minThreshold: number;
+  zone: string;
+  unitPrice: number;
+  status: InventoryStatus | string;
+  updatedAt: string;
+}
+
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+
+export interface AlertItem {
+  id: number;
+  title: string;
+  message: string;
+  severity: AlertSeverity;
+  category: string;
+  source: string;
+  acknowledged: boolean;
+  createdAt: string;
+}
+
+export interface DbHealthInfo {
+  ok: boolean;
+  engine: string;
+  dbPath: string;
+  counts: {
+    inventory: number;
+    totes: number;
+    unreadAlerts: number;
+    telemetryLogs: number;
+  };
+  timestamp: string;
 }

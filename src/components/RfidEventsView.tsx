@@ -105,10 +105,8 @@ export const RfidEventsView: React.FC = () => {
             className="text-xs font-mono font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500"
           >
             <option value="All">All</option>
-            <option value="P1">P1</option>
-            <option value="P2">P2</option>
-            <option value="P3">P3</option>
-            <option value="P4">P4</option>
+            <option value="P1">P1 (AOA-1)</option>
+            <option value="P2">P2 (AOA-2)</option>
           </select>
         </div>
 
@@ -251,6 +249,11 @@ export const RfidEventsView: React.FC = () => {
                 <span className="text-slate-500">BLE ID</span>
                 <span className="font-mono font-semibold text-slate-900 text-right">
                   {activeEvent.bleId}
+                </span>
+                <span className="text-slate-500">AOA Angle</span>
+                <span className="font-mono font-semibold text-slate-900 text-right tabular-nums">
+                  {activeEvent.aoaAngleDeg > 0 ? '+' : ''}
+                  {activeEvent.aoaAngleDeg.toFixed(1)}°
                 </span>
                 <span className="text-slate-500">Confidence</span>
                 <span className="font-mono font-semibold text-slate-900 text-right tabular-nums">

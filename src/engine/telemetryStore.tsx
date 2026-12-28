@@ -8,12 +8,18 @@ import React, {
   useState,
 } from 'react';
 import type {
+  AlertItem,
+  AlertSeverity,
   AntennaId,
+  AuthUser,
   CameraPreset,
   CartDirection,
   CartSpeedMode,
+  DashboardTab,
+  DbHealthInfo,
   DecisionType,
   HardwareSubsystem,
+  InventoryItem,
   LiveKinematicsState,
   NavView,
   RssiSample,
@@ -22,16 +28,33 @@ import type {
   TelemetryEvent,
   ToteLocation,
   ToteRecord,
+  UserRole,
 } from '../types/telemetry';
 
-const STORAGE_KEY_TOTES = 'docksense_tote_registry_v1';
+const STORAGE_KEY_TOTES = 'wms_tote_registry_v2';
+const SESSION_KEY_USER = 'wms_auth_user_v1';
 
+// 2 Antennas (2 AO Allocators) mounted on Portal Left (P1) and Right (P2)
 export const ANTENNA_COORDS: Record<AntennaId, [number, number, number]> = {
-  P1: [-0.96, 2.02, 0.08], // Upper Left
-  P2: [0.96, 2.02, 0.08], // Upper Right
-  P3: [-0.96, 0.92, 0.08], // Lower Left
-  P4: [0.96, 0.92, 0.08], // Lower Right
+  P1: [-0.96, 1.72, 0.08], // Left AO Allocator (AOA-1)
+  P2: [0.96, 1.72, 0.08], // Right AO Allocator (AOA-2)
 };
+
+export const ANTENNA_LABELS: Record<AntennaId, string> = {
+  P1: 'P1 (AOA-1)',
+  P2: 'P2 (AOA-2)',
+};
+
+export const OPERATOR_ALLOWED_VIEWS: NavView[] = [
+  'dashboard',
+  'events',
+  'registry',
+];
+
+export function canAccessView(role: UserRole, view: NavView): boolean {
+  if (role === 'admin') return true;
+  return OPERATOR_ALLOWED_VIEWS.includes(view);
+}
 
 export const INITIAL_TOTES: ToteRecord[] = [
   {
@@ -112,7 +135,6 @@ export const INITIAL_TOTES: ToteRecord[] = [
     lastRssiDbm: -66,
     lastDecision: 'Accepted',
   },
-  // 9 Stationary totes on Steel Rack (~2.5m offset)
   {
     toteId: 'TOTE-007',
     epc: 'EPC9999',
@@ -235,7 +257,7 @@ export const INITIAL_TOTES: ToteRecord[] = [
 const INITIAL_SUBSYSTEMS: HardwareSubsystem[] = [
   {
     id: 'uhf-reader',
-    name: 'RFID Reader (4 Ports)',
+    name: 'RFID Reader (2 Ports)',
     detail: 'EPC Gen2 · 902–928 MHz · 27 dBm',
     status: 'Online',
     ipAddress: '10.40.0.11',
@@ -244,12 +266,12 @@ const INITIAL_SUBSYSTEMS: HardwareSubsystem[] = [
   },
   {
     id: 'antennas',
-    name: '4 Antennas (P1–P4)',
-    detail: 'Circularly Polarized · 8.5 dBiC',
+    name: '2 Antennas (2 AO Allocators)',
+    detail: 'AOA-1 (P1) & AOA-2 (P2) · 8.5 dBiC',
     status: 'Online',
-    ipAddress: 'RF Ports 1–4',
+    ipAddress: 'RF Ports 1–2',
     clockOffsetMs: 0.0,
-    portInfo: '4× Low-Loss Coax',
+    portInfo: '2× Low-Loss Coax',
   },
   {
     id: 'ble-gateway',
@@ -272,7 +294,7 @@ const INITIAL_SUBSYSTEMS: HardwareSubsystem[] = [
   {
     id: 'edge-pc',
     name: 'Edge PC (AI Fusion)',
-    detail: 'GBDT Fusion + Rule Baseline · MQTT',
+    detail: 'GBDT Fusion + AOA Allocator · SQLite',
     status: 'Online',
     ipAddress: '10.40.0.10',
     clockOffsetMs: 0.0,
@@ -298,7 +320,11 @@ export function formatClockTime(date: Date): string {
   });
 }
 
-function buildSeedRssiTrend(baseRssi: number, baseTimeMs: number, moving: boolean): RssiSample[] {
+function buildSeedRssiTrend(
+  baseRssi: number,
+  baseTimeMs: number,
+  moving: boolean
+): RssiSample[] {
   const offsets = moving ? [-9, -5, -1, 3, -2, -6] : [-2, 1, -1, 0, -2, 1];
   return offsets.map((delta, idx) => ({
     time: formatClockTime(new Date(baseTimeMs - (5 - idx) * 2000)),
@@ -312,6 +338,7 @@ function createInitialEvents(): TelemetryEvent[] {
     secAgo: number;
     tote: ToteRecord;
     antenna: AntennaId;
+    aoa: number;
     rssi: number;
     reads: number;
     moving: boolean;
@@ -325,58 +352,63 @@ function createInitialEvents(): TelemetryEvent[] {
       secAgo: 4,
       tote: INITIAL_TOTES[0],
       antenna: 'P1',
+      aoa: -14.2,
       rssi: -62,
       reads: 5,
       moving: true,
       decision: 'Accepted',
       confidence: 0.96,
       latency: 48,
-      seq: ['P1', 'P2', 'P3', 'P4'],
-      reason: 'IR Gate A→B + BLE IMU active + peak RSSI progression',
+      seq: ['P1', 'P2'],
+      reason: 'IR Gate A→B + BLE IMU active + AOA-1 lock',
     },
     {
       secAgo: 9,
       tote: INITIAL_TOTES[6],
-      antenna: 'P4',
+      antenna: 'P2',
+      aoa: 42.6,
       rssi: -73,
       reads: 1,
       moving: false,
       decision: 'Rejected',
       confidence: 0.94,
       latency: 42,
-      seq: ['P4'],
+      seq: ['P2'],
       reason: 'Stationary rack stray read (BLE stationary, IR idle)',
     },
     {
       secAgo: 15,
       tote: INITIAL_TOTES[1],
       antenna: 'P2',
+      aoa: 11.8,
       rssi: -64,
       reads: 4,
       moving: true,
       decision: 'Accepted',
       confidence: 0.95,
       latency: 51,
-      seq: ['P1', 'P2', 'P4'],
-      reason: 'IR Gate A→B + BLE IMU active + multi-antenna sequence',
+      seq: ['P1', 'P2'],
+      reason: 'IR Gate A→B + BLE IMU active + dual AOA sequence',
     },
     {
       secAgo: 21,
       tote: INITIAL_TOTES[2],
-      antenna: 'P3',
+      antenna: 'P1',
+      aoa: -9.5,
       rssi: -63,
       reads: 4,
       moving: true,
       decision: 'Accepted',
       confidence: 0.94,
       latency: 46,
-      seq: ['P1', 'P3', 'P4'],
+      seq: ['P1', 'P2'],
       reason: 'IR Gate A→B + BLE IMU active + high read count',
     },
     {
       secAgo: 28,
       tote: INITIAL_TOTES[7],
       antenna: 'P2',
+      aoa: 46.1,
       rssi: -75,
       reads: 1,
       moving: false,
@@ -390,52 +422,56 @@ function createInitialEvents(): TelemetryEvent[] {
       secAgo: 34,
       tote: INITIAL_TOTES[4],
       antenna: 'P1',
+      aoa: -16.4,
       rssi: -61,
       reads: 5,
       moving: true,
       decision: 'Accepted',
       confidence: 0.97,
       latency: 49,
-      seq: ['P1', 'P2', 'P3', 'P4'],
+      seq: ['P1', 'P2'],
       reason: 'IR Gate A→B + BLE IMU active + full portal sequence',
     },
     {
       secAgo: 42,
       tote: INITIAL_TOTES[8],
-      antenna: 'P4',
+      antenna: 'P2',
+      aoa: 44.0,
       rssi: -74,
       reads: 2,
       moving: false,
       decision: 'Rejected',
       confidence: 0.91,
       latency: 53,
-      seq: ['P2', 'P4'],
+      seq: ['P2'],
       reason: 'Stationary rack stray read (no IR trigger)',
     },
     {
       secAgo: 50,
       tote: INITIAL_TOTES[3],
-      antenna: 'P3',
+      antenna: 'P2',
+      aoa: 15.1,
       rssi: -65,
       reads: 3,
       moving: true,
       decision: 'Accepted',
       confidence: 0.93,
       latency: 55,
-      seq: ['P1', 'P3', 'P4'],
+      seq: ['P1', 'P2'],
       reason: 'IR Gate A→B + BLE IMU active',
     },
     {
       secAgo: 58,
       tote: INITIAL_TOTES[5],
       antenna: 'P2',
+      aoa: 12.7,
       rssi: -66,
       reads: 3,
       moving: true,
       decision: 'Accepted',
       confidence: 0.92,
       latency: 62,
-      seq: ['P2', 'P3', 'P4'],
+      seq: ['P2', 'P1'],
       reason: 'IR Gate A→B + BLE IMU active',
     },
   ];
@@ -450,6 +486,7 @@ function createInitialEvents(): TelemetryEvent[] {
       epc: s.tote.epc,
       bleId: s.tote.bleId,
       antenna: s.antenna,
+      aoaAngleDeg: s.aoa,
       rssiDbm: s.rssi,
       readCount: s.reads,
       bleMotion: s.moving ? 'Moving' : 'Stationary',
@@ -473,7 +510,7 @@ function createInitialEvents(): TelemetryEvent[] {
 export const HISTORICAL_SESSIONS: Record<string, SessionSummaryMetrics> = {
   'dec-8-2026': {
     sessionId: 'dec-8-2026',
-    label: 'Dec 8, 2026 (Baseline)',
+    label: 'Dec 8, 2026 (Baseline · 2 AOA)',
     precision: 95.2,
     precisionDelta: 0.3,
     recall: 93.7,
@@ -507,7 +544,7 @@ export const HISTORICAL_SESSIONS: Record<string, SessionSummaryMetrics> = {
   },
   'dec-7-2026': {
     sessionId: 'dec-7-2026',
-    label: 'Dec 7, 2026 (Dropout Stress)',
+    label: 'Dec 7, 2026 (Dropout Stress · 2 AOA)',
     precision: 91.8,
     precisionDelta: -1.4,
     recall: 89.5,
@@ -556,16 +593,86 @@ function loadInitialTotes(): ToteRecord[] {
   return INITIAL_TOTES.map((t) => ({ ...t }));
 }
 
+function loadSessionUser(): AuthUser | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY_USER);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuthUser;
+      if (parsed && (parsed.role === 'admin' || parsed.role === 'operator')) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 interface TelemetryContextValue {
+  // Auth
+  user: AuthUser | null;
+  login: (
+    username: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void;
+  // Navigation
   activeView: NavView;
   setActiveView: (view: NavView) => void;
+  dashboardTab: DashboardTab;
+  setDashboardTab: (tab: DashboardTab) => void;
   clockText: string;
+  // Telemetry & Hardware
   totes: ToteRecord[];
   events: TelemetryEvent[];
   subsystems: HardwareSubsystem[];
   controls: SimulationControls;
   kinematicsRef: React.MutableRefObject<LiveKinematicsState>;
-  // Actions
+  // SQLite Inventory & Alerts
+  inventory: InventoryItem[];
+  alerts: AlertItem[];
+  unreadAlertsCount: number;
+  dbHealth: DbHealthInfo | null;
+  refreshInventory: () => Promise<void>;
+  addInventoryItem: (payload: {
+    sku: string;
+    name: string;
+    category: string;
+    toteId: string;
+    epc: string;
+    quantity: number;
+    minThreshold: number;
+    zone: string;
+    unitPrice: number;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  updateInventoryItem: (
+    id: number,
+    payload: Partial<{
+      sku: string;
+      name: string;
+      category: string;
+      toteId: string;
+      epc: string;
+      quantity: number;
+      minThreshold: number;
+      zone: string;
+      unitPrice: number;
+    }>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  deleteInventoryItem: (id: number) => Promise<void>;
+  refreshAlerts: () => Promise<void>;
+  acknowledgeAlert: (id: number) => Promise<void>;
+  acknowledgeAllAlerts: () => Promise<void>;
+  dismissAlert: (id: number) => Promise<void>;
+  createAlert: (payload: {
+    title: string;
+    message: string;
+    severity: AlertSeverity;
+    category: string;
+    source: string;
+  }) => Promise<void>;
+  refreshDbHealth: () => Promise<void>;
+  // Simulation Actions
   triggerCrossing: (direction?: CartDirection) => void;
   setDirection: (direction: CartDirection) => void;
   setSpeedMode: (speed: CartSpeedMode) => void;
@@ -606,11 +713,17 @@ const SPEED_MPS: Record<CartSpeedMode, number> = {
 export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [activeView, setActiveView] = useState<NavView>('live');
+  const [user, setUser] = useState<AuthUser | null>(loadSessionUser);
+  const [activeView, setActiveViewState] = useState<NavView>('dashboard');
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('overview');
   const [clockText, setClockText] = useState(() => formatClockTime(new Date()));
   const [totes, setTotes] = useState<ToteRecord[]>(loadInitialTotes);
   const [events, setEvents] = useState<TelemetryEvent[]>(createInitialEvents);
-  const [subsystems, setSubsystems] = useState<HardwareSubsystem[]>(INITIAL_SUBSYSTEMS);
+  const [subsystems, setSubsystems] =
+    useState<HardwareSubsystem[]>(INITIAL_SUBSYSTEMS);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [dbHealth, setDbHealth] = useState<DbHealthInfo | null>(null);
   const [eventFilterToteId, setEventFilterToteId] = useState<string>('All');
   const [lastClockSyncTime, setLastClockSyncTime] = useState<string>(() =>
     formatClockTime(new Date())
@@ -635,6 +748,9 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
   const totesRef = useRef(totes);
   totesRef.current = totes;
 
+  const userRef = useRef(user);
+  userRef.current = user;
+
   const kinematicsRef = useRef<LiveKinematicsState>({
     cartZ: -2.9,
     cartVelocity: 0,
@@ -643,7 +759,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
     irGateBBroken: false,
     passagePhase: 'crossing',
     activeDirection: 'inbound',
-    antennaActivity: { P1: 0, P2: 0, P3: 0, P4: 0 },
+    antennaActivity: { P1: 0, P2: 0 },
     pulses: [],
     lastStrayReadMs: Date.now(),
     toteWorldPositions: {},
@@ -652,6 +768,262 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
   const cooldownTimerRef = useRef(0);
   const crossedThisPassRef = useRef<Set<string>>(new Set());
   const eventCounterRef = useRef(100);
+
+  const setActiveView = useCallback((view: NavView) => {
+    const currentUser = userRef.current;
+    if (currentUser && !canAccessView(currentUser.role, view)) {
+      setActiveViewState('dashboard');
+      return;
+    }
+    setActiveViewState(view);
+  }, []);
+
+  const refreshDbHealth = useCallback(async () => {
+    try {
+      const res = await fetch('/api/health');
+      if (res.ok) {
+        const data = (await res.json()) as DbHealthInfo;
+        setDbHealth(data);
+      }
+    } catch {
+      // Backend offline fallback
+    }
+  }, []);
+
+  const refreshInventory = useCallback(async () => {
+    try {
+      const res = await fetch('/api/inventory');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.items)) {
+          setInventory(data.items);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshAlerts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/alerts');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.alerts)) {
+          setAlerts(data.alerts);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshTotesFromDb = useCallback(async () => {
+    try {
+      const res = await fetch('/api/totes');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.totes) && data.totes.length > 0) {
+          setTotes(data.totes);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Load SQLite data when authenticated
+  useEffect(() => {
+    if (!user) return;
+    void refreshDbHealth();
+    void refreshInventory();
+    void refreshAlerts();
+    void refreshTotesFromDb();
+  }, [
+    user,
+    refreshDbHealth,
+    refreshInventory,
+    refreshAlerts,
+    refreshTotesFromDb,
+  ]);
+
+  const login = useCallback(
+    async (
+      username: string,
+      password: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Authentication failed.' };
+        }
+        const authUser = data.user as AuthUser;
+        try {
+          sessionStorage.setItem(SESSION_KEY_USER, JSON.stringify(authUser));
+        } catch {
+          // ignore
+        }
+        setUser(authUser);
+        setActiveViewState('dashboard');
+        setDashboardTab('overview');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Unable to reach WMS authentication server.' };
+      }
+    },
+    []
+  );
+
+  const logout = useCallback(() => {
+    try {
+      sessionStorage.removeItem(SESSION_KEY_USER);
+    } catch {
+      // ignore
+    }
+    setUser(null);
+    setActiveViewState('dashboard');
+  }, []);
+
+  const addInventoryItem = useCallback(
+    async (payload: {
+      sku: string;
+      name: string;
+      category: string;
+      toteId: string;
+      epc: string;
+      quantity: number;
+      minThreshold: number;
+      zone: string;
+      unitPrice: number;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/inventory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Failed to add item.' };
+        }
+        await Promise.all([refreshInventory(), refreshAlerts(), refreshDbHealth()]);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while saving to SQLite.' };
+      }
+    },
+    [refreshInventory, refreshAlerts, refreshDbHealth]
+  );
+
+  const updateInventoryItem = useCallback(
+    async (
+      id: number,
+      payload: Partial<{
+        sku: string;
+        name: string;
+        category: string;
+        toteId: string;
+        epc: string;
+        quantity: number;
+        minThreshold: number;
+        zone: string;
+        unitPrice: number;
+      }>
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/inventory/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Failed to update item.' };
+        }
+        await Promise.all([refreshInventory(), refreshAlerts(), refreshDbHealth()]);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while updating SQLite.' };
+      }
+    },
+    [refreshInventory, refreshAlerts, refreshDbHealth]
+  );
+
+  const deleteInventoryItem = useCallback(
+    async (id: number) => {
+      try {
+        await fetch(`/api/inventory/${id}`, { method: 'DELETE' });
+        await Promise.all([refreshInventory(), refreshDbHealth()]);
+      } catch {
+        // ignore
+      }
+    },
+    [refreshInventory, refreshDbHealth]
+  );
+
+  const createAlert = useCallback(
+    async (payload: {
+      title: string;
+      message: string;
+      severity: AlertSeverity;
+      category: string;
+      source: string;
+    }) => {
+      try {
+        await fetch('/api/alerts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await Promise.all([refreshAlerts(), refreshDbHealth()]);
+      } catch {
+        // ignore
+      }
+    },
+    [refreshAlerts, refreshDbHealth]
+  );
+
+  const acknowledgeAlert = useCallback(
+    async (id: number) => {
+      try {
+        await fetch(`/api/alerts/${id}/ack`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acknowledged: true }),
+        });
+        await Promise.all([refreshAlerts(), refreshDbHealth()]);
+      } catch {
+        // ignore
+      }
+    },
+    [refreshAlerts, refreshDbHealth]
+  );
+
+  const acknowledgeAllAlerts = useCallback(async () => {
+    try {
+      await fetch('/api/alerts/ack-all', { method: 'POST' });
+      await Promise.all([refreshAlerts(), refreshDbHealth()]);
+    } catch {
+      // ignore
+    }
+  }, [refreshAlerts, refreshDbHealth]);
+
+  const dismissAlert = useCallback(
+    async (id: number) => {
+      try {
+        await fetch(`/api/alerts/${id}`, { method: 'DELETE' });
+        await Promise.all([refreshAlerts(), refreshDbHealth()]);
+      } catch {
+        // ignore
+      }
+    },
+    [refreshAlerts, refreshDbHealth]
+  );
 
   // Live clock tick (1s)
   useEffect(() => {
@@ -698,13 +1070,15 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
       const ctrl = controlsRef.current;
       const nowMs = Date.now();
 
-      // Inverse-square RSSI physics approximation + tag orientation loss
       const baseRssi = -48 - 18 * Math.log10(Math.max(0.75, distanceMeters));
       const orientationPenalty =
         ctrl.tagRotated && tote.location === 'Moving Cart' ? 8.5 : 0;
       const multipathNoise = (Math.random() - 0.5) * 4.5;
       const rssiDbm = Math.round(
-        Math.max(-84, Math.min(-45, baseRssi - orientationPenalty + multipathNoise))
+        Math.max(
+          -84,
+          Math.min(-45, baseRssi - orientationPenalty + multipathNoise)
+        )
       );
 
       const bleDropout = ctrl.bleDropout;
@@ -726,22 +1100,23 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
           : 4 + Math.floor(Math.random() * 3)
         : 1 + (Math.random() < 0.25 ? 1 : 0);
 
-      // Fusion Classifier Score
       let score = 0.08;
       if (irState === 'Triggered') score += 0.44;
       if (bleMotion === 'Moving') score += 0.34;
-      else if (bleMotion === 'Unknown') score += 0.14; // degraded uncertainty
+      else if (bleMotion === 'Unknown') score += 0.14;
       if (rssiDbm > -69) score += 0.12;
       if (readCount >= 3) score += 0.08;
       if (ctrl.tagRotated && isCrossing) score -= 0.14;
 
-      // Occasional realistic false positive or missed crossing under stress
       if (!isCrossing && bleDropout && rssiDbm > -72 && Math.random() < 0.22) {
         score = 0.62;
       }
 
       const clampedConf = Number(
-        Math.max(0.52, Math.min(0.99, score > 0.55 ? score : 1 - score)).toFixed(2)
+        Math.max(
+          0.52,
+          Math.min(0.99, score > 0.55 ? score : 1 - score)
+        ).toFixed(2)
       );
       const decision: DecisionType = score >= 0.56 ? 'Accepted' : 'Rejected';
       const classification =
@@ -758,17 +1133,30 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
           (ctrl.speedMode === 'fast' ? 8 : 0)
       );
 
+      // 2-Antenna AOA sequence
       const antennaSequence: AntennaId[] = isCrossing
-        ? direction === 'inbound'
-          ? ['P1', 'P2', 'P3', 'P4']
-          : ['P4', 'P3', 'P2', 'P1']
+        ? antenna === 'P1'
+          ? ['P1', 'P2']
+          : ['P2', 'P1']
         : [antenna];
+
+      // Realistic Angle-of-Arrival angle in degrees
+      const aoaBase = isCrossing
+        ? antenna === 'P1'
+          ? -14
+          : 14
+        : antenna === 'P1'
+          ? -44
+          : 44;
+      const aoaAngleDeg = Number((aoaBase + (Math.random() - 0.5) * 6).toFixed(1));
 
       const reason =
         decision === 'Accepted'
           ? bleDropout
-            ? 'Accepted on IR Gate + RSSI (BLE degraded)'
-            : `IR ${direction === 'inbound' ? 'A→B' : 'B→A'} + BLE IMU active + RSSI peak`
+            ? 'Accepted on IR Gate + AOA RSSI (BLE degraded)'
+            : `IR ${direction === 'inbound' ? 'A→B' : 'B→A'} + BLE IMU + ${
+                antenna === 'P1' ? 'AOA-1' : 'AOA-2'
+              } lock`
           : isCrossing
             ? 'Missed under tag rotation / BLE dropout'
             : 'Rejected stationary rack stray read (IR idle)';
@@ -782,6 +1170,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
         epc: tote.epc,
         bleId: tote.bleId,
         antenna,
+        aoaAngleDeg,
         rssiDbm,
         readCount,
         bleMotion,
@@ -812,11 +1201,20 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
             : item
         )
       );
+
+      // Persist telemetry log asynchronously to SQLite when logged in
+      if (userRef.current) {
+        fetch('/api/telemetry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(evt),
+        }).catch(() => {});
+      }
     },
     []
   );
 
-  // Called by the 3D render loop (or fallback timer when on non-3D views)
+  // Called by 3D render loop (or fallback timer on non-3D views)
   const stepSimulation = useCallback(
     (dtRaw: number) => {
       const dt = Math.min(dtRaw, 0.1);
@@ -824,12 +1222,10 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
       const ctrl = controlsRef.current;
       const nowMs = Date.now();
 
-      // Decay antenna glow
-      (['P1', 'P2', 'P3', 'P4'] as AntennaId[]).forEach((ant) => {
+      (['P1', 'P2'] as AntennaId[]).forEach((ant) => {
         k.antennaActivity[ant] = Math.max(0, k.antennaActivity[ant] - dt * 2.2);
       });
 
-      // Prune expired RF pulses
       if (k.pulses.length > 0) {
         k.pulses = k.pulses.filter((p) => p.expiresAt > nowMs);
       }
@@ -842,27 +1238,29 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
         k.cartZ += k.cartVelocity * dt;
         k.wheelAngle += (k.cartVelocity * dt) / 0.08;
 
-        // IR Gate A at Z = -0.36m, IR Gate B at Z = +0.36m (cart length ~1.1m)
         const cartHalfLen = 0.55;
         k.irGateABroken = Math.abs(k.cartZ - -0.36) < cartHalfLen;
         k.irGateBBroken = Math.abs(k.cartZ - 0.36) < cartHalfLen;
 
-        // Trigger UHF antenna detection when cart totes cross portal zone (-0.9m to +0.9m)
         const movingTotes = totesRef.current.filter(
           (t) => t.location === 'Moving Cart'
         );
 
         movingTotes.forEach((tote, idx) => {
-          const row = Math.floor(idx / 2); // 0, 1, 2 along cart
-          const col = idx % 2; // left / right
+          const row = Math.floor(idx / 2);
+          const col = idx % 2;
           const toteZ = k.cartZ + (row - 1) * 0.34;
           const toteX = col === 0 ? -0.26 : 0.26;
           const toteY = 0.52 + (idx >= 4 ? 0.36 : 0);
 
-          if (Math.abs(toteZ) < 0.24 && !crossedThisPassRef.current.has(tote.toteId)) {
+          if (
+            Math.abs(toteZ) < 0.24 &&
+            !crossedThisPassRef.current.has(tote.toteId)
+          ) {
             crossedThisPassRef.current.add(tote.toteId);
-            const ant: AntennaId =
-              col === 0 ? (toteY > 0.7 ? 'P1' : 'P3') : toteY > 0.7 ? 'P2' : 'P4';
+            // 2 Antennas (2 AO Allocators): P1 covers left side, P2 covers right side
+            const ant: AntennaId = col === 0 ? 'P1' : 'P2';
+            const secondaryAnt: AntennaId = ant === 'P1' ? 'P2' : 'P1';
             const antPos = ANTENNA_COORDS[ant];
             const dist = Math.hypot(
               toteX - antPos[0],
@@ -871,9 +1269,9 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
             );
 
             k.antennaActivity[ant] = 1.0;
-            k.antennaActivity[col === 0 ? 'P1' : 'P2'] = Math.max(
-              k.antennaActivity[col === 0 ? 'P1' : 'P2'],
-              0.85
+            k.antennaActivity[secondaryAnt] = Math.max(
+              k.antennaActivity[secondaryAnt],
+              0.72
             );
             k.pulses.push({
               antenna: ant,
@@ -887,7 +1285,6 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         });
 
-        // Finish pass at boundary
         if (
           (k.activeDirection === 'inbound' && k.cartZ >= 3.0) ||
           (k.activeDirection === 'outbound' && k.cartZ <= -3.0)
@@ -905,7 +1302,6 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
         cooldownTimerRef.current -= dt;
         if (cooldownTimerRef.current <= 0) {
           if (ctrl.autoLoop) {
-            // Flip or repeat according to selected direction
             const nextDir: CartDirection =
               k.cartZ > 0 ? 'outbound' : 'inbound';
             k.activeDirection = nextDir;
@@ -921,7 +1317,6 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
         k.irGateBBroken = false;
       }
 
-      // Periodic realistic stray read from stationary steel rack (~every 3.4s)
       if (nowMs - k.lastStrayReadMs > 3400) {
         k.lastStrayReadMs = nowMs;
         const rackTotes = totesRef.current.filter(
@@ -930,7 +1325,8 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
         if (rackTotes.length > 0) {
           const picked =
             rackTotes[Math.floor(Math.random() * rackTotes.length)];
-          const ant: AntennaId = Math.random() < 0.55 ? 'P4' : 'P2';
+          // Right-hand rack is closer to P2 (AOA-2)
+          const ant: AntennaId = Math.random() < 0.78 ? 'P2' : 'P1';
           k.antennaActivity[ant] = Math.max(k.antennaActivity[ant], 0.72);
           k.pulses.push({
             antenna: ant,
@@ -939,16 +1335,23 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
             strength: 0.75,
             expiresAt: nowMs + 750,
           });
-          emitTelemetryEvent(picked, ant, 2.55 + Math.random() * 0.45, false, ctrl.direction);
+          emitTelemetryEvent(
+            picked,
+            ant,
+            2.55 + Math.random() * 0.45,
+            false,
+            ctrl.direction
+          );
         }
       }
     },
     [emitTelemetryEvent]
   );
 
-  // Keep simulation ticking even when user switches away from Live 3D tab
+  // Keep simulation ticking even when user switches away from Overview 3D
+  const is3DMounted = activeView === 'dashboard' && dashboardTab === 'overview' && Boolean(user);
   useEffect(() => {
-    if (activeView === 'live') return;
+    if (!user || is3DMounted) return;
     let last = performance.now();
     const id = window.setInterval(() => {
       const now = performance.now();
@@ -956,7 +1359,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
       last = now;
     }, 120);
     return () => window.clearInterval(id);
-  }, [activeView, stepSimulation]);
+  }, [user, is3DMounted, stepSimulation]);
 
   const triggerCrossing = useCallback((dir?: CartDirection) => {
     const k = kinematicsRef.current;
@@ -988,12 +1391,34 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const toggleBleDropout = useCallback(() => {
-    setControls((prev) => ({ ...prev, bleDropout: !prev.bleDropout }));
-  }, []);
+    const nextVal = !controlsRef.current.bleDropout;
+    setControls((prev) => ({ ...prev, bleDropout: nextVal }));
+    if (nextVal && userRef.current) {
+      void createAlert({
+        title: 'BLE Gateway #1 Signal Dropout',
+        message:
+          'BLE IMU stream lost on Dock Door 01. Fusion engine switched to IR + 2-AOA RSSI fallback.',
+        severity: 'warning',
+        category: 'BLE',
+        source: 'BLE Gateway #1',
+      });
+    }
+  }, [createAlert]);
 
   const toggleTagRotated = useCallback(() => {
-    setControls((prev) => ({ ...prev, tagRotated: !prev.tagRotated }));
-  }, []);
+    const nextVal = !controlsRef.current.tagRotated;
+    setControls((prev) => ({ ...prev, tagRotated: nextVal }));
+    if (nextVal && userRef.current) {
+      void createAlert({
+        title: 'Tag Orientation Attenuation Detected',
+        message:
+          'TOTE-001 UHF polarization mismatch simulated (~8.5 dB attenuation on AOA-1/AOA-2).',
+        severity: 'info',
+        category: 'RFID',
+        source: 'TOTE-001',
+      });
+    }
+  }, [createAlert]);
 
   const togglePhaseDoppler = useCallback(() => {
     setControls((prev) => ({
@@ -1031,7 +1456,8 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
                 ...e,
                 decision,
                 manualOverride: decision,
-                classification: decision === 'Accepted' ? 'Crossing' : 'Stationary',
+                classification:
+                  decision === 'Accepted' ? 'Crossing' : 'Stationary',
                 reason: `Operator override → ${decision}`,
               }
             : e
@@ -1086,22 +1512,35 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
       };
 
       setTotes((prev) => [...prev, nextRecord]);
+      if (userRef.current) {
+        fetch('/api/totes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextRecord),
+        })
+          .then(() => refreshDbHealth())
+          .catch(() => {});
+      }
       return { ok: true };
     },
-    []
+    [refreshDbHealth]
   );
 
   const toggleToteLocation = useCallback((toteId: string) => {
     setTotes((prev) =>
-      prev.map((t) =>
-        t.toteId === toteId
-          ? {
-              ...t,
-              location:
-                t.location === 'Moving Cart' ? 'Steel Rack' : 'Moving Cart',
-            }
-          : t
-      )
+      prev.map((t) => {
+        if (t.toteId !== toteId) return t;
+        const nextLoc: ToteLocation =
+          t.location === 'Moving Cart' ? 'Steel Rack' : 'Moving Cart';
+        if (userRef.current) {
+          fetch(`/api/totes/${encodeURIComponent(toteId)}/location`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ location: nextLoc }),
+          }).catch(() => {});
+        }
+        return { ...t, location: nextLoc };
+      })
     );
   }, []);
 
@@ -1147,10 +1586,14 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const jumpToToteEvents = useCallback((toteId: string) => {
     setEventFilterToteId(toteId);
-    setActiveView('events');
+    setActiveViewState('events');
   }, []);
 
-  // Compute live session analytics from real captured events
+  const unreadAlertsCount = useMemo(
+    () => alerts.filter((a) => !a.acknowledged).length,
+    [alerts]
+  );
+
   const liveSessionMetrics = useMemo<SessionSummaryMetrics>(() => {
     const tp = events.filter(
       (e) => e.decision === 'Accepted' && e.isGroundTruthCrossing
@@ -1174,17 +1617,24 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
       .sort((a, b) => a - b);
     const pct = (p: number, fallback: number) =>
       sortedLat.length > 0
-        ? sortedLat[Math.min(sortedLat.length - 1, Math.floor(sortedLat.length * p))]
+        ? sortedLat[
+            Math.min(sortedLat.length - 1, Math.floor(sortedLat.length * p))
+          ]
         : fallback;
 
-    // Group events into 7 chronological buckets for Events Over Time
     const bucketSize = Math.max(1, Math.ceil(events.length / 7));
     const ordered = [...events].reverse();
-    const timeSeries: Array<{ time: string; accepted: number; rejected: number }> = [];
+    const timeSeries: Array<{
+      time: string;
+      accepted: number;
+      rejected: number;
+    }> = [];
     for (let i = 0; i < 7; i++) {
       const slice = ordered.slice(i * bucketSize, (i + 1) * bucketSize);
       const label =
-        slice.length > 0 ? slice[slice.length - 1].timestamp.slice(0, 5) : `T-${7 - i}`;
+        slice.length > 0
+          ? slice[slice.length - 1].timestamp.slice(0, 5)
+          : `T-${7 - i}`;
       timeSeries.push({
         time: label,
         accepted: slice.filter((e) => e.decision === 'Accepted').length,
@@ -1204,7 +1654,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return {
       sessionId: 'live',
-      label: 'Live Session (Active)',
+      label: 'Live Session (Active · 2 AOA)',
       precision,
       precisionDelta: controls.bleDropout ? -1.8 : 0.4,
       recall,
@@ -1223,14 +1673,33 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [events, controls.bleDropout, controls.tagRotated]);
 
   const value: TelemetryContextValue = {
+    user,
+    login,
+    logout,
     activeView,
     setActiveView,
+    dashboardTab,
+    setDashboardTab,
     clockText,
     totes,
     events,
     subsystems,
     controls,
     kinematicsRef,
+    inventory,
+    alerts,
+    unreadAlertsCount,
+    dbHealth,
+    refreshInventory,
+    addInventoryItem,
+    updateInventoryItem,
+    deleteInventoryItem,
+    refreshAlerts,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
+    dismissAlert,
+    createAlert,
+    refreshDbHealth,
     triggerCrossing,
     setDirection,
     setSpeedMode,

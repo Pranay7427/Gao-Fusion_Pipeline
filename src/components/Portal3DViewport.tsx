@@ -36,27 +36,15 @@ const SCENE_LABELS: SceneLabelSpec[] = [
   },
   {
     id: 'ant-p1',
-    text: 'Antenna P1',
+    text: 'AO Allocator 1 (P1)',
     accent: 'blue',
-    worldPos: [-1.02, 2.26, 0.1],
+    worldPos: [-1.02, 1.98, 0.1],
   },
   {
     id: 'ant-p2',
-    text: 'Antenna P2',
+    text: 'AO Allocator 2 (P2)',
     accent: 'blue',
-    worldPos: [1.02, 2.26, 0.1],
-  },
-  {
-    id: 'ant-p3',
-    text: 'Antenna P3',
-    accent: 'blue',
-    worldPos: [-1.06, 1.15, 0.12],
-  },
-  {
-    id: 'ant-p4',
-    text: 'Antenna P4',
-    accent: 'blue',
-    worldPos: [1.06, 1.15, 0.12],
+    worldPos: [1.02, 1.98, 0.1],
   },
   {
     id: 'ble-anchor',
@@ -460,8 +448,8 @@ export const Portal3DViewport: React.FC = () => {
         );
       }
 
-      // Antenna cone glow + selection highlight
-      (['P1', 'P2', 'P3', 'P4'] as AntennaId[]).forEach((antId) => {
+      // Antenna cone glow + selection highlight (2 AO Allocators)
+      (['P1', 'P2'] as AntennaId[]).forEach((antId) => {
         const rig = built.antennas[antId];
         const act = k.antennaActivity[antId];
         const isSelected = ctrl.selectedAntennaId === antId;
